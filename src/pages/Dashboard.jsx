@@ -23,6 +23,7 @@ import Menu from './dashboard/Menu'
 import Passport from './dashboard/Passport'
 import Email from './dashboard/Email'
 import Consent from './dashboard/Consent'
+import Artists from './dashboard/Artists'
 import { TATTOO_INDUSTRY } from '../lib/consentForm'
 
 const productNavItems = [
@@ -50,6 +51,7 @@ const storefrontNavItems = [
   { path: 'brand', label: 'Brand', icon: '◆' },
   { path: 'scan-page', label: 'Scan Page', icon: '▧' },
   { path: 'consent', label: 'Consent Forms', icon: '✍', industry: TATTOO_INDUSTRY },
+  { path: 'artists', label: 'Artists', icon: '✦', industry: TATTOO_INDUSTRY },
   { path: 'menu', label: 'Menu / Services', icon: '▤' },
   { path: 'qr-codes', label: 'QR Codes', icon: '⊞' },
   { path: 'promos', label: 'Promos', icon: '🎁' },
@@ -519,6 +521,7 @@ export default function Dashboard() {
           <Route index element={<Overview brand={brand} />} />
           <Route path="products" element={<Products brand={brand} />} />
           <Route path="consent" element={<Consent key={brand?.id} brand={brand} />} />
+          <Route path="artists" element={<Artists key={brand?.id} brand={brand} />} />
           <Route path="menu" element={<Menu brand={brand} />} />
           <Route path="qr-codes" element={<QRCodes brand={brand} />} />
           <Route path="brand" element={<Brand brand={brand} onBrandUpdate={setBrand} />} />

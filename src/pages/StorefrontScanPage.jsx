@@ -4,6 +4,7 @@ import DOMPurify from 'dompurify'
 import { supabase } from '../lib/supabase'
 import PromoImage from '../components/PromoImage'
 import ConsentForm from '../components/ConsentForm'
+import { instagramUrl } from '../lib/instagram'
 import { getKit, KIT_FONTS_URL, logoHeight, headerBarHeight } from '../lib/kits'
 import { loadTileConfig, resolveTileOrder } from '../lib/tiles'
 
@@ -45,6 +46,8 @@ export default function StorefrontScanPage({ preview } = {}) {
   const [locations, setLocations] = useState([])
   const [consentForm, setConsentForm] = useState(null)
   const [showConsent, setShowConsent] = useState(false)
+  const [artists, setArtists] = useState([])
+  const [showArtists, setShowArtists] = useState(false)
 
   // Promo form
   const [showPromo, setShowPromo] = useState(false)
@@ -134,7 +137,7 @@ export default function StorefrontScanPage({ preview } = {}) {
     setBrand(brandData)
 
     // Load menu, hours, promos, loyalty rewards in parallel
-    const [menuRes, hoursRes, promosRes, rewardsRes, locationsRes, menuImagesRes, consentRes] = await Promise.all([
+    const [menuRes, hoursRes, promosRes, rewardsRes, locationsRes, menuImagesRes, consentRes, artistsRes] = await Promise.all([
       supabase.from('menu_items').select('*').eq('brand_id', brandId).eq('active', true).order('category').order('sort_order').order('name'),
       supabase.from('store_hours').select('*').eq('brand_id', brandId).order('day_of_week'),
       supabase.from('promos').select('*').eq('brand_id', brandId).or('active.eq.true,winner_announced_at.not.is.null').order('active', { ascending: false }).order('winner_announced_at', { ascending: false, nullsFirst: false }),
@@ -142,6 +145,7 @@ export default function StorefrontScanPage({ preview } = {}) {
       supabase.from('store_locations').select('*').eq('brand_id', brandId).order('sort_order').order('name'),
       supabase.from('menu_images').select('*').eq('brand_id', brandId).order('sort_order').order('created_at'),
       supabase.from('consent_forms').select('*').eq('brand_id', brandId).eq('enabled', true).maybeSingle(),
+      supabase.from('store_artists').select('*').eq('brand_id', brandId).order('sort_order').order('created_at'),
     ])
 
     setMenuItems(menuRes.data || [])
@@ -151,6 +155,7 @@ export default function StorefrontScanPage({ preview } = {}) {
     setLocations(locationsRes.data || [])
     setMenuImages(menuImagesRes.data || [])
     setConsentForm(consentRes.data || null)
+    setArtists(artistsRes.data || [])
 
     // Check for returning loyalty member (skip for label QR codes)
     const savedEmail = localStorage.getItem(`loyalty_email_${brandId}`)
@@ -656,6 +661,20 @@ export default function StorefrontScanPage({ preview } = {}) {
           }
         }
 
+        if (artists.length > 0) {
+          utilDefs.artists = {
+            key: 'artists',
+            label: 'Artists',
+            sub: artists.map(a => a.name.split(' ')[0]).slice(0, 3).join(', ') + (artists.length > 3 ? ` + ${artists.length - 3}` : ''),
+            icon: (
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0"/><path d="M16 4.8a3.5 3.5 0 010 6.4"/><path d="M18.5 14.6A6.5 6.5 0 0121.5 20"/>
+              </svg>
+            ),
+            action: () => setShowArtists(true),
+          }
+        }
+
         if (menuItems.length > 0 || menuImages.length > 0) {
           utilDefs.menu = {
             key: 'menu',
@@ -996,6 +1015,45 @@ export default function StorefrontScanPage({ preview } = {}) {
           bg: kit.bg, ink: kit.text, muted: kit.muted, line: kit.border, field: kit.card,
           accent: accentBg, accentInk, light: isLightBg, headingStyle,
         }} />
+      )}
+
+      {/* ARTISTS */}
+      {showArtists && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 40, display: 'flex', flexDirection: 'column' }}>
+          <div onClick={() => setShowArtists(false)} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.7)' }} />
+          <div role="dialog" aria-modal="true" aria-label="Artists" style={{
+            position: 'relative', marginTop: 'auto', maxHeight: '85vh', overflowY: 'auto',
+            background: kit.bg, color: modalInk, borderRadius: '20px 20px 0 0', padding: '20px 16px 32px',
+            animation: 'captura-slide-up 0.25s ease-out',
+          }}>
+            <div style={{ width: 36, height: 4, borderRadius: 2, background: modalHandle, margin: '0 auto 16px' }} />
+            <h3 style={{ ...headingStyle, fontSize: '1.4rem', margin: '0 0 4px', textAlign: 'center' }}>Artists</h3>
+            <p style={{ fontSize: '0.85rem', color: modalMuted, textAlign: 'center', margin: '0 0 18px' }}>Tap to see their work on Instagram</p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {artists.map(a => (
+                <a key={a.id} className="cap-tile" href={instagramUrl(a.instagram)} target="_blank" rel="noopener noreferrer" style={{
+                  display: 'flex', alignItems: 'center', gap: 14, padding: 12, textDecoration: 'none', color: 'var(--ink)',
+                  background: 'var(--tile)', border: '1px solid var(--line)', borderRadius: 'var(--r)',
+                }}>
+                  {a.photo_url
+                    ? <img src={a.photo_url} alt="" style={{ width: 58, height: 58, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
+                    : <span aria-hidden="true" style={{
+                        ...headingStyle, width: 58, height: 58, borderRadius: '50%', flexShrink: 0, fontSize: '1.4rem',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center', background: accentBg, color: accentInk,
+                      }}>{a.name[0].toUpperCase()}</span>}
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <span style={{ ...headingStyle, display: 'block', fontSize: '1.15rem', lineHeight: 1.2, overflowWrap: 'anywhere' }}>{a.name}</span>
+                    {a.style && <span style={{ display: 'block', fontSize: '0.85rem', color: 'var(--ink2)', marginTop: 2 }}>{a.style}</span>}
+                    <span style={{ display: 'block', fontSize: '0.8rem', color: 'var(--ink2)', marginTop: 2, overflowWrap: 'anywhere' }}>@{a.instagram}</span>
+                  </span>
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={iconColor} strokeWidth="1.8" aria-hidden="true" style={{ flexShrink: 0, marginRight: 4 }}>
+                    <rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.2" cy="6.8" r="0.6" fill={iconColor}/>
+                  </svg>
+                </a>
+              ))}
+            </div>
+          </div>
+        </div>
       )}
 
       {/* HOURS MODAL */}

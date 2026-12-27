@@ -9,6 +9,7 @@ export const STOREFRONT_TILES = [
   { key: 'video', name: 'Video', big: true },
   { key: 'winner', name: 'Last Winner' },
   { key: 'loyalty', name: 'Loyalty' },
+  { key: 'artists', name: 'Artists' }, // only shows once the shop adds one
   { key: 'menu', name: 'Menu' },
   { key: 'hours', name: 'Hours' },
   { key: 'locations', name: 'Locations' },
@@ -69,6 +70,8 @@ export function resolveTileOrder(rows, context, customTiles) {
     if (seen.has(t.key)) continue
     // Consent goes first: it's what the customer was handed the QR code for
     if (t.key === 'consent') ordered.unshift({ key: t.key, enabled: defaultEnabled(t.key, context) })
+    // Artists goes right after Loyalty, so Loyalty keeps its top-three spot
+    else if (t.key === 'artists') ordered.splice(ordered.findIndex(o => o.key === 'loyalty') + 1 || ordered.length, 0, { key: t.key, enabled: true })
     else ordered.push({ key: t.key, enabled: defaultEnabled(t.key, context) })
   }
   // Custom tiles created after the last save: append enabled

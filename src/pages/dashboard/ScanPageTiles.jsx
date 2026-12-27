@@ -60,7 +60,9 @@ export default function ScanPageTiles({ brand }) {
       count(supabase.from('store_hours').select('id', { count: 'exact', head: true }).eq('brand_id', brand.id).is('location_id', null)),
       count(supabase.from('store_locations').select('id', { count: 'exact', head: true }).eq('brand_id', brand.id)),
       count(supabase.from('consent_forms').select('brand_id', { count: 'exact', head: true }).eq('brand_id', brand.id).eq('enabled', true)),
-    ]).then(([promos, winners, rewards, items, images, hours, locations, consent]) => setHasContent({
+      count(supabase.from('store_artists').select('id', { count: 'exact', head: true }).eq('brand_id', brand.id)),
+    ]).then(([promos, winners, rewards, items, images, hours, locations, consent, artists]) => setHasContent({
+      artists: artists > 0,
       consent: consent > 0,
       promo: promos > 0,
       video: !!brand.store_video_url,
@@ -275,8 +277,8 @@ export default function ScanPageTiles({ brand }) {
           )}
 
           <div className="card" style={{ padding: 0, overflow: 'hidden', marginBottom: 20 }}>
-            {/* Shops that don't use consent forms never see the row */}
-            {order.map((entry, i) => entry.key === 'consent' && !hasContent?.consent ? null : (
+            {/* Shops that don't use consent forms or artists never see those rows */}
+            {order.map((entry, i) => ['consent', 'artists'].includes(entry.key) && !hasContent?.[entry.key] ? null : (
               <div
                 key={entry.key}
                 draggable

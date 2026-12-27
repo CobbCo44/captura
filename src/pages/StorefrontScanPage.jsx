@@ -5,7 +5,8 @@ import { supabase } from '../lib/supabase'
 import PromoImage from '../components/PromoImage'
 import ConsentForm from '../components/ConsentForm'
 import { instagramUrl } from '../lib/instagram'
-import { getKit, KIT_FONTS_URL, logoHeight, headerBarHeight } from '../lib/kits'
+import { getKit, kitFontUrl, logoHeight, headerBarHeight } from '../lib/kits'
+import { layoutTiles } from '../lib/tileLayout'
 import { loadTileConfig, resolveTileOrder } from '../lib/tiles'
 
 export default function StorefrontScanPage({ preview } = {}) {
@@ -13,7 +14,9 @@ export default function StorefrontScanPage({ preview } = {}) {
   const brandId = preview?.brandId || routeBrandId
   const [searchParams] = useSearchParams()
   const isLabelQR = preview ? preview.context === 'label' : searchParams.get('label') === '1'
-  const [brand, setBrand] = useState(null)
+  const [savedBrand, setBrand] = useState(null)
+  // Dashboard previews show unsaved changes on top of the saved shop
+  const brand = savedBrand && preview?.brand ? { ...savedBrand, ...preview.brand } : savedBrand
   const [menuItems, setMenuItems] = useState([])
   const [menuImages, setMenuImages] = useState([])
   const [hours, setHours] = useState([])
@@ -497,6 +500,9 @@ export default function StorefrontScanPage({ preview } = {}) {
   const iconColor = (kit.light ? accentLum > 170 : accentLum < 50) ? kit.text : accentBg
   const headingFont = `'${kit.font}', 'Inter', system-ui, sans-serif`
   const headingStyle = { fontFamily: headingFont, fontWeight: kit.weight, textTransform: kit.transform, letterSpacing: kit.tracking }
+  // Heading size, evened out across typefaces
+  const hs = (rem) => `${+(rem * (kit.fontScale || 1)).toFixed(3)}rem`
+  const borderW = kit.borderW || 1
 
   // Live open/closed status from today's hours
   const toMinutes = (str) => { if (!str) return null; const [hh, mm] = str.split(':').map(Number); return hh * 60 + (mm || 0) }
@@ -529,7 +535,8 @@ export default function StorefrontScanPage({ preview } = {}) {
     <div style={{
       minHeight: '100vh', maxWidth: 480, margin: '0 auto', background: kit.bg, color: kit.text,
       fontFamily: "'Inter', system-ui, sans-serif", fontSize: 14, lineHeight: 1.5,
-      ...(brand?.kit_bg_image ? { backgroundImage: `url(${brand.kit_bg_image})`, backgroundSize: '390px 844px', backgroundPosition: 'top center', backgroundRepeat: 'no-repeat' } : {}),
+      ...(brand?.kit_bg_image ? { backgroundImage: `url(${brand.kit_bg_image})`, backgroundSize: '390px 844px', backgroundPosition: 'top center', backgroundRepeat: 'no-repeat' }
+        : kit.pattern ? { backgroundImage: kit.pattern, backgroundSize: kit.patternSize } : {}),
       ...t,
     }}>
       <style>{`
@@ -542,7 +549,7 @@ export default function StorefrontScanPage({ preview } = {}) {
         .cap-tile:active{transform:scale(.97)}
         @media (prefers-reduced-motion: reduce){.cap-tile{transition:none}.cap-tile:active{transform:none}}
       `}</style>
-      {kit.font !== 'Inter' && <link href={KIT_FONTS_URL} rel="stylesheet" />}
+      {kitFontUrl(kit.font) && <link href={kitFontUrl(kit.font)} rel="stylesheet" />}
 
       {/* Google Font for header */}
       {!hasLogo && (
@@ -780,17 +787,37 @@ export default function StorefrontScanPage({ preview } = {}) {
             i += 1; utilRows += 1
           }
         }
-        const totalRows = bigRows + utilRows
+        // The shop picked its own sizes: place every tile ourselves
+        const styles = brand?.tile_styles || {}
+        const sized = displayTiles.some(t => styles[t.key]?.size)
+        const custom = sized ? layoutTiles(order.flatMap(o => {
+          if (o.key === 'promo') return hasPromo ? [{ key: 'promo', size: 'large' }] : []
+          if (o.key === 'video') return hasVideo ? [{ key: 'video', size: 'large' }] : []
+          if (!displayTiles.some(t => t.key === o.key)) return []
+          return [{ key: o.key, size: styles[o.key]?.size || (o.key === heroKey ? 'wide' : 'small') }]
+        })) : null
+        if (custom) {
+          for (const { key } of displayTiles) {
+            const p = custom.places[key]
+            sizeOf[key] = { hero: key === heroKey && p.w === 2, tall: p.h > 1, wide: p.w === 2 }
+          }
+        }
+        const spot = (key, fallback) => {
+          const p = custom?.places[key]
+          return p ? { gridColumn: `${p.col * 2 + 1} / span ${p.w * 2}`, gridRow: `${p.row + 1} / span ${p.h}` } : fallback
+        }
+        const totalRows = custom ? custom.rows : bigRows + utilRows
 
         // Available height: viewport minus header(46) + hours bar(~36) + footer(~50) + grid padding(30) + gaps
         const reservedPx = (hasLogo ? headerBarHeight(brand?.logo_size) : 46) + (todayHours ? 36 : 0) + 50 + 30 + (totalRows - 1) * 9
-        const rowH = totalRows > 0 ? Math.max(60, Math.floor((844 - reservedPx) / totalRows)) : 84
+        // Custom layouts and tattoo looks scroll rather than squash the tiles
+        const rowH = totalRows > 0 ? Math.max(custom ? 100 : kit.tattoo ? 92 : 60, Math.floor((844 - reservedPx) / totalRows)) : 84
 
 
         const promoTile = hasPromo ? (
           <div key="promo" onClick={() => { setShowPromo(true); setPromoSubmitted(false) }} style={{
-            gridColumn: 'span 4', gridRow: 'span 2',
-            background: 'var(--tile)', border: '1px solid var(--line)', borderRadius: 'var(--r)',
+            ...spot('promo', { gridColumn: 'span 4', gridRow: 'span 2' }), minWidth: 0,
+            background: 'var(--tile)', border: `${borderW}px solid var(--line)`, borderRadius: 'var(--r)',
             position: 'relative', overflow: 'hidden', cursor: 'pointer',
             display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', padding: 13,
           }}>
@@ -804,7 +831,7 @@ export default function StorefrontScanPage({ preview } = {}) {
                 fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px',
                 ...btnStyle, marginBottom: 6,
               }}>Enter to Win</div>
-              <div style={{ ...headingStyle, fontSize: kit.transform === 'uppercase' ? '1.35rem' : '1.25rem', lineHeight: 1.15 }}>{activePromo.title}</div>
+              <div style={{ ...headingStyle, fontSize: hs(kit.transform === 'uppercase' ? 1.35 : 1.25), lineHeight: 1.15 }}>{activePromo.title}</div>
               <div style={{ fontSize: '0.8rem', color: 'rgba(255,255,255,0.75)', marginTop: 3 }}>
                 {activePromo.description || (activePromo.prize ? `Prize: ${activePromo.prize}` : '')}
               </div>
@@ -814,8 +841,8 @@ export default function StorefrontScanPage({ preview } = {}) {
 
         const videoTile = hasVideo ? (
           <div key="video" style={{
-            gridColumn: 'span 4', gridRow: 'span 2',
-            background: 'var(--tile)', border: '1px solid var(--line)', borderRadius: 'var(--r)',
+            ...spot('video', { gridColumn: 'span 4', gridRow: 'span 2' }), minWidth: 0,
+            background: 'var(--tile)', border: `${borderW}px solid var(--line)`, borderRadius: 'var(--r)',
             overflow: 'hidden',
           }}>
             <iframe
@@ -847,22 +874,57 @@ export default function StorefrontScanPage({ preview } = {}) {
           </svg>
         )
 
-        const outlined = kit.light || kit.id === 'field'
+        const outlined = kit.light || kit.id === 'field' || kit.tattoo
         const renderUtil = (tile) => {
           const size = sizeOf[tile.key] || {}
           const isWinner = tile.type === 'winner'
+          // Short tiles with big lettering: the winner line moves up beside the icon
+          const eyebrowUp = isWinner && !size.tall && (kit.tattoo || !!custom)
           const icon = isWinner ? trophy : tile.icon
           const tappable = !!tile.action
           const arrow = (color) => (
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg>
           )
 
+          // The shop's own artwork, edge to edge. Words sit on a dark fade so
+          // they read over anything, and can be hidden when the art says it.
+          const art = styles[tile.key]
+          if (art?.image) {
+            const big = size.tall || size.hero
+            const live = tile.badge || tile.status || tile.progress || loyaltyState?.returning && tile.key === 'loyalty'
+            const Tag = tappable ? 'button' : 'div'
+            return (
+              <Tag key={tile.key} {...(tappable ? { type: 'button', className: 'cap-tile', onClick: tile.action } : {})} aria-label={art.bare ? `${tile.label}. ${tile.sub || ''}` : undefined} style={{
+                ...spot(tile.key, {
+                  gridColumn: size.hero || size.wide ? 'span 4' : size.tall && size.right ? '3 / span 2' : 'span 2',
+                  gridRow: size.tall ? 'span 2' : 'span 1',
+                }),
+                minWidth: 0, padding: 0, font: 'inherit', textAlign: 'left', position: 'relative', overflow: 'hidden', cursor: tappable ? 'pointer' : 'default',
+                background: 'var(--tile)', border: `${borderW}px solid ${tile.badge ? iconColor : 'var(--line)'}`, borderRadius: 'var(--r)',
+                animation: tile.badge && size.hero ? 'loyaltyPulse 2s ease-in-out infinite' : undefined,
+              }}>
+                <img src={art.image} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: `center ${art.position || 'center'}` }} />
+                {(!art.bare || live) && (
+                  <span style={{
+                    position: 'absolute', left: 0, right: 0, bottom: 0, display: 'block', color: '#fff', padding: big ? '54px 16px 14px' : '38px 12px 10px',
+                    background: 'linear-gradient(180deg, transparent, rgba(0,0,0,0.62) 45%, rgba(0,0,0,0.88))',
+                  }}>
+                    {!art.bare && <span style={{ ...headingStyle, display: 'block', lineHeight: 1.1, fontSize: hs(big ? 1.45 : 1.08), overflow: 'hidden', overflowWrap: 'anywhere' }}>{tile.label}</span>}
+                    <span style={{ display: 'block', fontSize: big ? '0.84rem' : '0.75rem', color: 'rgba(255,255,255,0.86)', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {art.bare ? tile.label : tile.progress ? tile.progress.text : tile.sub}
+                    </span>
+                  </span>
+                )}
+              </Tag>
+            )
+          }
+
           // Consent or loyalty: solid brand color, full width
           if (size.hero) {
             return (
               <div key={tile.key} className="cap-tile" onClick={tile.action} style={{
-                gridColumn: 'span 4', gridRow: 'span 1', minWidth: 0,
-                background: accentBg, color: accentInk, borderRadius: 'var(--r)',
+                ...spot(tile.key, { gridColumn: 'span 4', gridRow: 'span 1' }), minWidth: 0,
+                background: accentBg, color: accentInk, borderRadius: 'var(--r)', border: kit.borderW ? `${borderW}px solid var(--line)` : 'none',
                 position: 'relative', overflow: 'hidden', cursor: 'pointer',
                 display: 'flex', alignItems: 'center', gap: 14, padding: '0 18px',
                 boxShadow: `0 14px 30px -18px ${accentBg}`,
@@ -878,7 +940,7 @@ export default function StorefrontScanPage({ preview } = {}) {
                   background: `color-mix(in srgb, ${accentInk} 14%, transparent)`, color: accentInk, position: 'relative',
                 }}>{icon}</div>
                 <div style={{ flex: 1, minWidth: 0, position: 'relative' }}>
-                  <div style={{ ...headingStyle, fontSize: kit.transform === 'uppercase' ? '1.45rem' : '1.3rem', lineHeight: 1.1 }}>{tile.label}</div>
+                  <div style={{ ...headingStyle, fontSize: hs(kit.transform === 'uppercase' ? 1.45 : 1.3), lineHeight: 1.1 }}>{tile.label}</div>
                   <div style={{ fontSize: '0.8rem', opacity: 0.78, marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {tile.progress ? tile.progress.text : tile.sub}
                   </div>
@@ -899,10 +961,12 @@ export default function StorefrontScanPage({ preview } = {}) {
           const tall = size.tall && !compact
           return (
             <div key={tile.key} className={tappable ? 'cap-tile' : undefined} onClick={tile.action} style={{
-              gridColumn: size.wide ? 'span 4' : size.tall && size.right ? '3 / span 2' : 'span 2',
-              gridRow: size.tall ? 'span 2' : 'span 1', minWidth: 0,
+              ...spot(tile.key, {
+                gridColumn: size.wide ? 'span 4' : size.tall && size.right ? '3 / span 2' : 'span 2',
+                gridRow: size.tall ? 'span 2' : 'span 1',
+              }), minWidth: 0,
               background: tile.badge ? `linear-gradient(160deg, color-mix(in srgb, ${iconColor} 14%, var(--tile)), var(--tile))` : 'var(--tile)',
-              border: `1px solid ${tile.badge ? iconColor : outlined ? 'var(--line)' : 'transparent'}`,
+              border: `${borderW}px solid ${tile.badge ? iconColor : outlined ? 'var(--line)' : 'transparent'}`,
               borderRadius: 'var(--r)', position: 'relative', overflow: 'hidden',
               cursor: tappable ? 'pointer' : 'default',
               display: 'flex', flexDirection: compact ? 'row' : 'column', justifyContent: compact ? 'flex-start' : 'space-between',
@@ -929,14 +993,15 @@ export default function StorefrontScanPage({ preview } = {}) {
                   </span>
                 )}
                 {!compact && !tile.status && tappable && arrow('var(--ink2)')}
+                {!compact && eyebrowUp && <span style={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: iconColor, textAlign: 'right', lineHeight: 1.3, marginLeft: 8 }}>{tile.eyebrow}</span>}
               </div>
               <div style={{ position: 'relative', minWidth: 0 }}>
-                {isWinner && !compact && (
+                {isWinner && !compact && !eyebrowUp && (
                   <div style={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: iconColor, marginBottom: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{tile.eyebrow}</div>
                 )}
                 <div style={{
                   ...headingStyle, lineHeight: 1.1,
-                  fontSize: tall ? (kit.transform === 'uppercase' ? '1.75rem' : '1.55rem') : (kit.transform === 'uppercase' ? '1.2rem' : '1.08rem'),
+                  fontSize: hs(tall ? (kit.transform === 'uppercase' ? 1.75 : 1.55) : (kit.transform === 'uppercase' ? 1.2 : 1.08)),
                   color: 'var(--ink)', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical',
                 }}>{tile.label}</div>
                 {tile.socials && !compact ? (
@@ -1027,13 +1092,13 @@ export default function StorefrontScanPage({ preview } = {}) {
             animation: 'captura-slide-up 0.25s ease-out',
           }}>
             <div style={{ width: 36, height: 4, borderRadius: 2, background: modalHandle, margin: '0 auto 16px' }} />
-            <h3 style={{ ...headingStyle, fontSize: '1.4rem', margin: '0 0 4px', textAlign: 'center' }}>Artists</h3>
+            <h3 style={{ ...headingStyle, fontSize: hs(1.4), margin: '0 0 4px', textAlign: 'center' }}>Artists</h3>
             <p style={{ fontSize: '0.85rem', color: modalMuted, textAlign: 'center', margin: '0 0 18px' }}>Tap to see their work on Instagram</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {artists.map(a => (
                 <a key={a.id} className="cap-tile" href={instagramUrl(a.instagram)} target="_blank" rel="noopener noreferrer" style={{
                   display: 'flex', alignItems: 'center', gap: 14, padding: 12, textDecoration: 'none', color: 'var(--ink)',
-                  background: 'var(--tile)', border: '1px solid var(--line)', borderRadius: 'var(--r)',
+                  background: 'var(--tile)', border: `${borderW}px solid var(--line)`, borderRadius: 'var(--r)',
                 }}>
                   {a.photo_url
                     ? <img src={a.photo_url} alt="" style={{ width: 58, height: 58, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
@@ -1042,7 +1107,7 @@ export default function StorefrontScanPage({ preview } = {}) {
                         display: 'flex', alignItems: 'center', justifyContent: 'center', background: accentBg, color: accentInk,
                       }}>{a.name[0].toUpperCase()}</span>}
                   <span style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ ...headingStyle, display: 'block', fontSize: '1.15rem', lineHeight: 1.2, overflowWrap: 'anywhere' }}>{a.name}</span>
+                    <span style={{ ...headingStyle, display: 'block', fontSize: hs(1.15), lineHeight: 1.2, overflowWrap: 'anywhere' }}>{a.name}</span>
                     {a.style && <span style={{ display: 'block', fontSize: '0.85rem', color: 'var(--ink2)', marginTop: 2 }}>{a.style}</span>}
                     <span style={{ display: 'block', fontSize: '0.8rem', color: 'var(--ink2)', marginTop: 2, overflowWrap: 'anywhere' }}>@{a.instagram}</span>
                   </span>

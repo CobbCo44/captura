@@ -1,7 +1,9 @@
 import { useState, useEffect, useMemo } from 'react'
 import { supabase } from '../../lib/supabase'
 import { inkFor } from '../../lib/contrast'
-import { KITS, KIT_FONTS_URL, getKit } from '../../lib/kits'
+import { KITS, KIT_FONTS_URL, LETTERING, getKit } from '../../lib/kits'
+import { TATTOO_INDUSTRY } from '../../lib/consentForm'
+import StorefrontScanPage from '../StorefrontScanPage'
 import ScanPage from '../ScanPage'
 
 const LINK_FIELDS = [
@@ -22,6 +24,7 @@ export default function Brand({ brand, onBrandUpdate }) {
     accent_hex: '#FFFFFF',
     accent_ink_hex: '#000000',
     kit: 'clean',
+    kit_font: null,
     kit_bg: '#0A0A0A',
     kit_card: '#18181B',
     kit_border: '#27272A',
@@ -68,6 +71,7 @@ export default function Brand({ brand, onBrandUpdate }) {
       accent_hex: brand.accent_hex || '#FFFFFF',
       accent_ink_hex: brand.accent_ink_hex || '#000000',
       kit: brand.kit || 'clean',
+      kit_font: brand.kit_font || null,
       kit_bg: brand.kit_bg || '#0A0A0A',
       kit_card: brand.kit_card || '#18181B',
       kit_border: brand.kit_border || '#27272A',
@@ -157,6 +161,7 @@ export default function Brand({ brand, onBrandUpdate }) {
       accent_hex: form.accent_hex,
       accent_ink_hex: form.accent_ink_hex,
       kit: form.kit,
+      kit_font: form.kit_font,
       kit_bg: form.kit_bg,
       kit_card: form.kit_card,
       kit_border: form.kit_border,
@@ -169,6 +174,8 @@ export default function Brand({ brand, onBrandUpdate }) {
     },
     promo: previewPromo,
   }), [form, previewProduct, previewPromo])
+  const storefrontPreview = useMemo(() => ({ brandId: brand?.id, context: 'counter', brand: previewData.brand }), [brand?.id, previewData])
+  const isTattoo = isStorefront && brand?.industry === TATTOO_INDUSTRY
 
   return (
     <div>
@@ -317,8 +324,8 @@ export default function Brand({ brand, onBrandUpdate }) {
             </p>
             <link href={KIT_FONTS_URL} rel="stylesheet" />
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 10 }}>
-              {KITS.filter(k => !k.storefrontOnly || brand?.business_type === 'storefront').map(k => {
-                const look = k.id === 'custom' ? getKit('custom', form) : k
+              {KITS.filter(k => (!k.storefrontOnly || isStorefront) && (!k.tattoo || isTattoo)).sort((a, b) => (b.tattoo ? 1 : 0) - (a.tattoo ? 1 : 0)).map(k => {
+                const look = getKit(k.id, form)
                 const selected = form.kit === k.id
                 const accent = form.accent_hex || '#FAFAFA'
                 return (
@@ -326,16 +333,16 @@ export default function Brand({ brand, onBrandUpdate }) {
                     padding: 0, borderRadius: 12, cursor: 'pointer', overflow: 'hidden', textAlign: 'left', font: 'inherit',
                     border: selected ? '2px solid #FAFAFA' : '1px solid var(--border)', background: 'var(--bg)',
                   }}>
-                    <div style={{ background: look.bg, padding: 10, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                    <div style={{ background: look.bg, ...(look.pattern ? { backgroundImage: look.pattern, backgroundSize: look.patternSize } : {}), padding: 10, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
                       {[0, 1].map(i => (
                         <div key={i} style={{
-                          background: look.card, border: `1px solid ${look.border}`, borderRadius: Math.round(look.radius / 2),
+                          background: look.card, border: `${look.borderW || 1}px solid ${look.border}`, borderRadius: Math.round(look.radius / 2),
                           padding: 8, height: 58, display: 'flex', flexDirection: 'column', justifyContent: 'space-between',
                         }}>
                           <div style={{ width: 14, height: 14, borderRadius: Math.max(3, Math.round(look.radius / 4)), background: accent, opacity: 0.9 }} />
                           <div style={{
                             fontFamily: `'${look.font}', Inter, sans-serif`, fontWeight: look.weight, textTransform: look.transform,
-                            letterSpacing: look.tracking, color: look.text, fontSize: 13, lineHeight: 1,
+                            letterSpacing: look.tracking, color: look.text, fontSize: 13 * (look.fontScale || 1), lineHeight: 1, whiteSpace: 'nowrap',
                           }}>{i === 0 ? 'Menu' : 'Hours'}</div>
                         </div>
                       ))}
@@ -348,6 +355,27 @@ export default function Brand({ brand, onBrandUpdate }) {
                 )
               })}
             </div>
+
+            {isTattoo && (
+              <div style={{ marginTop: 6 }}>
+                <div style={{ fontSize: '0.85rem', fontWeight: 600, marginBottom: 10 }}>Lettering</div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 8 }}>
+                  {[{ id: null, name: 'Matches kit' }, ...LETTERING].map(l => {
+                    const face = l.id ? l : KITS.find(k => k.id === form.kit) || KITS[0]
+                    const on = (form.kit_font || null) === l.id
+                    return (
+                      <button type="button" key={l.name} aria-pressed={on} onClick={() => setForm({ ...form, kit_font: l.id })} style={{
+                        padding: '12px 10px 9px', borderRadius: 10, cursor: 'pointer', textAlign: 'center', background: 'var(--bg)', color: 'var(--text)',
+                        border: on ? '2px solid #FAFAFA' : '1px solid var(--border)', font: 'inherit', minWidth: 0,
+                      }}>
+                        <span style={{ display: 'block', height: 28, lineHeight: '28px', overflow: 'hidden', whiteSpace: 'nowrap', fontFamily: `'${face.id && l.id ? face.id : face.font}', Inter, sans-serif`, fontWeight: face.weight, fontSize: 19 * (face.fontScale || 1) }}>Tattoo</span>
+                        <span style={{ display: 'block', fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: 4 }}>{l.name}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Custom kit color pickers */}
             {form.kit === 'custom' && (
@@ -437,7 +465,7 @@ export default function Brand({ brand, onBrandUpdate }) {
         {/* RIGHT COLUMN - PREVIEW */}
         <div className="brand-preview-col" style={{ position: 'sticky', top: 32 }}>
           {/* Preview controls */}
-          <div style={{ display: 'flex', gap: 10, marginBottom: 12 }}>
+          <div style={{ display: isStorefront ? 'none' : 'flex', gap: 10, marginBottom: 12 }}>
             <select className="input" value={previewProductId}
               onChange={e => setPreviewProductId(e.target.value)}
               style={{ flex: 1, padding: '8px 10px', fontSize: '0.8rem' }}>
@@ -454,7 +482,7 @@ export default function Brand({ brand, onBrandUpdate }) {
             overflow: 'hidden', background: '#09090B',
             height: 700, overflowY: 'auto',
           }}>
-            <ScanPage previewData={previewData} />
+            {isStorefront ? <StorefrontScanPage preview={storefrontPreview} /> : <ScanPage previewData={previewData} />}
           </div>
         </div>
 
@@ -471,7 +499,7 @@ export default function Brand({ brand, onBrandUpdate }) {
             overflow: 'hidden', background: '#09090B',
             height: '85vh', overflowY: 'auto',
           }}>
-            <ScanPage previewData={previewData} />
+            {isStorefront ? <StorefrontScanPage preview={storefrontPreview} /> : <ScanPage previewData={previewData} />}
           </div>
         </div>
       )}

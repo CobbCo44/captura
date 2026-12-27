@@ -3,6 +3,8 @@ import { supabase } from '../../lib/supabase'
 import { nativeTilesFor, resolveTileOrder } from '../../lib/tiles'
 import ScanPage from '../ScanPage'
 import StorefrontScanPage from '../StorefrontScanPage'
+import TileArt from '../../components/TileArt'
+import { TATTOO_INDUSTRY } from '../../lib/consentForm'
 
 const CONTEXTS = {
   storefront: [
@@ -14,7 +16,7 @@ const CONTEXTS = {
   ],
 }
 
-export default function ScanPageTiles({ brand }) {
+export default function ScanPageTiles({ brand, onBrandUpdate }) {
   const isStorefront = brand?.business_type === 'storefront'
   const contexts = CONTEXTS[isStorefront ? 'storefront' : 'product']
   const [context, setContext] = useState(contexts[0].id)
@@ -32,6 +34,19 @@ export default function ScanPageTiles({ brand }) {
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState({ label: '', url: '', description: '' })
   const [adding, setAdding] = useState(false)
+
+  // Tattoo shops can put artwork on a tile and choose its size
+  const canStyle = isStorefront && brand?.industry === TATTOO_INDUSTRY
+  const [styles, setStyles] = useState(brand?.tile_styles || {})
+  const [stylesDirty, setStylesDirty] = useState(false)
+  const [styling, setStyling] = useState(null) // tile key being styled
+  useEffect(() => { setStyles(brand?.tile_styles || {}); setStylesDirty(false); setStyling(null) }, [brand?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const changeStyle = (key, style) => {
+    const { [key]: _old, ...rest } = styles
+    setStyles(style ? { ...rest, [key]: style } : rest)
+    setStylesDirty(true)
+    setMessage(null)
+  }
 
   const dragIndex = useRef(null)
 
@@ -137,6 +152,16 @@ export default function ScanPageTiles({ brand }) {
     }
     setSaving(true)
     setMessage(null)
+    if (stylesDirty) {
+      const { error: styleError } = await supabase.from('brands').update({ tile_styles: styles }).eq('id', brand.id)
+      if (styleError) {
+        setMessage({ type: 'error', text: `Your artwork and sizes didn't save. ${styleError.message}` })
+        setSaving(false)
+        return
+      }
+      setStylesDirty(false)
+      onBrandUpdate?.({ ...brand, tile_styles: styles })
+    }
     const payload = order.map(o => ({ tile_key: o.key, enabled: o.enabled }))
     const { error } = await supabase.rpc('save_tile_settings', {
       p_brand_id: brand.id, p_context: context, p_settings: payload,
@@ -213,7 +238,8 @@ export default function ScanPageTiles({ brand }) {
     brandId: brand?.id,
     context,
     tileOrder: order,
-  }), [brand?.id, context, order])
+    brand: { tile_styles: styles },
+  }), [brand?.id, context, order, styles])
 
   if (loading && order.length === 0) {
     return <div style={{ color: 'var(--text-muted)', padding: 40, textAlign: 'center' }}>Loading...</div>
@@ -279,15 +305,14 @@ export default function ScanPageTiles({ brand }) {
           <div className="card" style={{ padding: 0, overflow: 'hidden', marginBottom: 20 }}>
             {/* Shops that don't use consent forms or artists never see those rows */}
             {order.map((entry, i) => ['consent', 'artists'].includes(entry.key) && !hasContent?.[entry.key] ? null : (
+              <div key={entry.key} style={{ borderBottom: i < order.length - 1 ? '1px solid var(--line, #27272A)' : 'none' }}>
               <div
-                key={entry.key}
                 draggable
                 onDragStart={() => { dragIndex.current = i }}
                 onDragOver={e => e.preventDefault()}
                 onDrop={() => { if (dragIndex.current !== null && dragIndex.current !== i) move(dragIndex.current, i); dragIndex.current = null }}
                 style={{
                   display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px',
-                  borderBottom: i < order.length - 1 ? '1px solid var(--line, #27272A)' : 'none',
                   opacity: entry.enabled ? 1 : 0.45, cursor: 'grab',
                 }}
               >
@@ -305,6 +330,11 @@ export default function ScanPageTiles({ brand }) {
                   </div>
                   {entry.custom && <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{entry.custom.url}</div>}
                 </div>
+                {canStyle && !isBig(entry) && (
+                  <button onClick={() => setStyling(styling === entry.key ? null : entry.key)} aria-expanded={styling === entry.key} className="btn btn-secondary" style={{ padding: '5px 12px', fontSize: '0.8rem' }}>
+                    {styling === entry.key ? 'Close' : 'Design'}
+                  </button>
+                )}
                 <button onClick={() => move(i, i - 1)} className="btn" style={{ padding: '4px 10px', fontSize: '0.8rem' }} aria-label="Move up">↑</button>
                 <button onClick={() => move(i, i + 1)} className="btn" style={{ padding: '4px 10px', fontSize: '0.8rem' }} aria-label="Move down">↓</button>
                 {entry.custom && (
@@ -313,6 +343,10 @@ export default function ScanPageTiles({ brand }) {
                 <label style={{ display: 'inline-flex', alignItems: 'center', cursor: 'pointer' }}>
                   <input type="checkbox" checked={entry.enabled} onChange={() => toggle(i)} style={{ width: 18, height: 18, accentColor: 'var(--text)' }} />
                 </label>
+              </div>
+              {canStyle && styling === entry.key && (
+                <TileArt brandId={brand.id} tileKey={entry.key} style={styles[entry.key]} onChange={s => changeStyle(entry.key, s)} />
+              )}
               </div>
             ))}
           </div>
@@ -326,8 +360,8 @@ export default function ScanPageTiles({ brand }) {
           )}
 
           <div style={{ display: 'flex', gap: 12, marginBottom: 32 }}>
-            <button className="btn btn-primary" onClick={save} disabled={saving || !dirty} style={{ padding: '12px 28px' }}>
-              {saving ? 'Saving...' : 'Save Order'}
+            <button className="btn btn-primary" onClick={save} disabled={saving || (!dirty && !stylesDirty)} style={{ padding: '12px 28px' }}>
+              {saving ? 'Saving...' : canStyle ? 'Save changes' : 'Save Order'}
             </button>
             {!showForm && (
               <button className="btn btn-secondary" onClick={() => setShowForm(true)} disabled={activeCustomCount >= 6} style={{ padding: '12px 20px' }}>

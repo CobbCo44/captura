@@ -4,6 +4,15 @@
 //   light: true means dark text on a light page.
 //   glow: true adds a soft accent glow behind tiles.
 //   storefrontOnly: the product scan page doesn't support it yet.
+//   tattoo: offered to tattoo shops only.
+//   fontScale evens out typefaces that run wide or small.
+//   borderW: outline thickness (default 1). pattern/patternSize: page texture.
+const svg = (w, h, body) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}' viewBox='0 0 ${w} ${h}'>${body}</svg>`)}")`
+
+const WAVES = svg(48, 24, [[24, 24], [0, 12], [48, 12], [24, 0], [0, 36], [48, 36]].map(([x, y]) =>
+  [22, 16, 10, 4].map(q => `<circle cx='${x}' cy='${y}' r='${q}'/>`).join('')).join('').replace(/^/, "<g fill='#0B1220' stroke='#1D2C46' stroke-width='1'>") + '</g>')
+const DOTS = svg(14, 14, "<g fill='#fff' fill-opacity='.11'><circle cx='3' cy='3' r='.9'/><circle cx='10' cy='10' r='.9'/></g>")
+
 export const KITS = [
   {
     id: 'clean', name: 'Clean', desc: 'Modern and minimal',
@@ -31,14 +40,55 @@ export const KITS = [
     radius: 18, font: 'Inter', weight: 700, transform: 'none', tracking: '-0.01em', light: true, storefrontOnly: true,
   },
   {
+    id: 'blackwork', name: 'Blackwork', desc: 'Black, white and blackletter', tattoo: true, storefrontOnly: true,
+    bg: '#000000', card: '#0B0B0B', border: '#F4F4F4', text: '#FFFFFF', muted: 'rgba(255,255,255,0.66)',
+    radius: 2, font: 'Grenze Gotisch', weight: 600, transform: 'none', tracking: '0', fontScale: 1.32, borderW: 1.5,
+    pattern: DOTS, patternSize: '14px 14px',
+  },
+  {
+    id: 'traditional', name: 'Traditional', desc: 'Flash sheet with bold outlines', tattoo: true, storefrontOnly: true,
+    bg: '#EFE1C3', card: '#FBF3DF', border: '#1B1511', text: '#1B1511', muted: 'rgba(27,21,17,0.7)',
+    radius: 8, font: 'Rye', weight: 400, transform: 'none', tracking: '0', fontScale: 0.92, borderW: 3, light: true,
+  },
+  {
+    id: 'fineline', name: 'Fine Line', desc: 'Airy, thin and delicate', tattoo: true, storefrontOnly: true,
+    bg: '#F6F4F0', card: '#FFFFFF', border: '#BDB7AD', text: '#23201C', muted: 'rgba(35,32,28,0.66)',
+    radius: 0, font: 'Cormorant Garamond', weight: 600, transform: 'none', tracking: '0', fontScale: 1.24, light: true,
+  },
+  {
+    id: 'irezumi', name: 'Irezumi', desc: 'Ink blue with Japanese waves', tattoo: true, storefrontOnly: true,
+    bg: '#0B1220', card: '#101B2E', border: '#C9B48A', text: '#F5EEDD', muted: 'rgba(245,238,221,0.68)',
+    radius: 4, font: 'Shippori Mincho', weight: 700, transform: 'none', tracking: '0.01em',
+    pattern: WAVES, patternSize: '48px 24px',
+  },
+  {
     id: 'custom', name: 'Custom', desc: 'Pick your own colors',
     bg: '#0A0A0A', card: '#18181B', border: '#27272A', text: '#FAFAFA', muted: 'rgba(250,250,250,0.56)',
     radius: 16, font: 'Inter', weight: 700, transform: 'none', tracking: '-0.01em',
   },
 ]
 
-// Every kit typeface in one stylesheet (Inter is already on the page)
-export const KIT_FONTS_URL = 'https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Barlow+Condensed:wght@600;700&family=Sora:wght@500;600&display=swap'
+// Lettering a tattoo shop can swap in, whatever its kit
+export const LETTERING = [
+  { id: 'Grenze Gotisch', name: 'Blackletter', weight: 600, fontScale: 1.32 },
+  { id: 'Pirata One', name: 'Old English', weight: 400, fontScale: 1.24 },
+  { id: 'Kaushan Script', name: 'Script', weight: 400, fontScale: 1.05 },
+  { id: 'Permanent Marker', name: 'Marker', weight: 400, fontScale: 0.96 },
+  { id: 'Rye', name: 'Western', weight: 400, fontScale: 0.92 },
+  { id: 'Alfa Slab One', name: 'Slab', weight: 400, fontScale: 0.94 },
+  { id: 'Cormorant Garamond', name: 'Fine serif', weight: 600, fontScale: 1.24 },
+  { id: 'Inter', name: 'Modern', weight: 700, fontScale: 1 },
+]
+
+const FONT_QUERY = {
+  'DM Serif Display': '', 'Barlow Condensed': ':wght@600;700', Sora: ':wght@500;600', 'Grenze Gotisch': ':wght@600',
+  'Pirata One': '', 'Kaushan Script': '', 'Permanent Marker': '', Rye: '', 'Alfa Slab One': '',
+  'Cormorant Garamond': ':wght@600', 'Shippori Mincho': ':wght@700',
+}
+const fontsUrl = (fonts) => `https://fonts.googleapis.com/css2?${fonts.map(f => `family=${f.replace(/ /g, '+')}${FONT_QUERY[f]}`).join('&')}&display=swap`
+// Inter is already on the page. Customers download only the face they'll see.
+export const kitFontUrl = (font) => (font in FONT_QUERY ? fontsUrl([font]) : null)
+export const KIT_FONTS_URL = fontsUrl(Object.keys(FONT_QUERY))
 
 export function isLightColor(hex) {
   const h = String(hex || '').replace('#', '')
@@ -48,6 +98,14 @@ export function isLightColor(hex) {
 }
 
 export function getKit(id, brand) {
+  const kit = baseKit(id, brand)
+  const face = LETTERING.find(l => l.id === brand?.kit_font)
+  return face
+    ? { ...kit, font: face.id, weight: face.weight, fontScale: face.fontScale, transform: 'none', tracking: '0' }
+    : kit
+}
+
+function baseKit(id, brand) {
   if (id === 'custom' && brand) {
     const base = KITS.find(k => k.id === 'custom')
     const bg = brand.kit_bg || base.bg

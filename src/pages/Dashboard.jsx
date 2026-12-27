@@ -525,7 +525,7 @@ export default function Dashboard() {
           <Route path="menu" element={<Menu brand={brand} />} />
           <Route path="qr-codes" element={<QRCodes brand={brand} />} />
           <Route path="brand" element={<Brand brand={brand} onBrandUpdate={setBrand} />} />
-          <Route path="scan-page" element={<ScanPageTiles brand={brand} />} />
+          <Route path="scan-page" element={<ScanPageTiles brand={brand} onBrandUpdate={setBrand} />} />
           <Route path="billing" element={<Billing brand={brand} />} />
           <Route path="promos" element={<Promos brand={brand} />} />
           <Route path="events" element={<Events brand={brand} />} />

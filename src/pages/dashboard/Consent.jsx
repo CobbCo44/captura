@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '../../lib/supabase'
-import { getKit, isLightColor } from '../../lib/kits'
+import { getKit, isLightColor, kitFontUrl } from '../../lib/kits'
 import { DEFAULT_CONSENT_CONTENT } from '../../lib/consentForm'
 import { downloadConsentPdf, answerText, formatDate, formatPhone } from '../../lib/consentPdf'
 import TwoStepGate from '../../components/TwoStepGate'
@@ -418,6 +418,7 @@ function Editor({ brand }) {
         </div>
       </div>
 
+      {preview && kitFontUrl(kit.font) && <link href={kitFontUrl(kit.font)} rel="stylesheet" />}
       {preview && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 100, background: 'rgba(0,0,0,0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
           {/* transform keeps the full-screen form inside this phone frame */}

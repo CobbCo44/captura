@@ -32,20 +32,38 @@ export function hasActivePlan(brand) {
 // Growth-tier features: blasts, win-back emails.
 export function hasGrowthFeatures(brand) {
   if (isFoundingBrand(brand)) return true
+  if (brand?.business_type === 'storefront') return hasActivePlan(brand)
   return hasActivePlan(brand) && ['growth', 'pro'].includes(effectiveTier(brand))
 }
 
-// Which plan each feature needs, per business type
-const TIER_RANK = { starter: 1, growth: 2, pro: 3 }
-export const STOREFRONT_FEATURES = {
-  promos: { tier: 'growth', name: 'Giveaways and promos' },
-  customerExport: { tier: 'growth', name: 'Downloading your customer list' },
-  emailMarketing: { tier: 'growth', name: 'Email marketing' },
-  winback: { tier: 'growth', name: '"We miss you" emails' },
-  insights: { tier: 'pro', name: 'Insights and reports' },
-  shopify: { tier: 'pro', name: 'Shopify' },
-  multiLocation: { tier: 'pro', name: 'More than one location' },
+// Storefronts have one plan: every feature, billed per location
+export const STOREFRONT_PLAN = {
+  tier: 'starter', name: 'Storefront', price: 99,
+  desc: 'Everything included. Turn first-time customers into regulars.',
+  features: [
+    'Your own scan page with menu, hours and locations',
+    'Digital punch card: customers earn points and rewards',
+    'Giveaways and promos',
+    'Email marketing: 4 campaigns a month, with photos',
+    'Automatic welcome, reward and "we miss you" emails',
+    'Live map of where your QR codes and labels get scanned',
+    'Detailed insights and reports',
+    'Download your customer list',
+    'Connect your Shopify store',
+  ],
 }
+
+// Names shown when a feature isn't in a brand's plan
+export const FEATURE_NAMES = {
+  promos: 'Giveaways and promos',
+  customerExport: 'Downloading your customer list',
+  emailMarketing: 'Email marketing',
+  winback: '"We miss you" emails',
+  insights: 'Insights and reports',
+  shopify: 'Shopify',
+}
+
+const TIER_RANK = { starter: 1, growth: 2, pro: 3 }
 
 // Product brands: Launch (tier 'starter') and Growth
 export const BRAND_FEATURES = {
@@ -60,8 +78,7 @@ export const BRAND_PLAN_LIMITS = {
 }
 
 export function featureInfo(brand, feature) {
-  const table = brand?.business_type === 'storefront' ? STOREFRONT_FEATURES : BRAND_FEATURES
-  return table[feature] || null
+  return brand?.business_type === 'storefront' ? null : BRAND_FEATURES[feature] || null
 }
 
 export function canUseFeature(brand, feature) {
@@ -72,9 +89,10 @@ export function canUseFeature(brand, feature) {
   return (TIER_RANK[effectiveTier(brand)] || 0) >= TIER_RANK[needed]
 }
 
-// Storefront locations included in the plan (Pro: up to 5)
-export function locationLimit(brand) {
-  return canUseFeature(brand, 'multiLocation') ? 5 : 1
+// True when adding or removing a location changes this storefront's Stripe bill
+export function isBilledPerLocation(brand) {
+  return brand?.business_type === 'storefront' && !compTier(brand)
+    && !!brand.stripe_subscription_id && LIVE_STATUSES.includes(brand.subscription_status)
 }
 
 // Serialized codes a product brand can print per rolling year (Infinity = no cap)

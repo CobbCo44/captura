@@ -4,7 +4,7 @@
  * Stripe prorates the difference on the next invoice.
  */
 
-import { getStripe, getSupabase, PLANS, ensurePrice, ensureUsagePrice, authBrandOwner, brandUpdateFromSubscription, baseItem, usageItem } from './lib/stripe-billing.js'
+import { getStripe, getSupabase, PLANS, ensurePrice, ensureUsagePrice, authBrandOwner, brandUpdateFromSubscription, baseItem, usageItem, countLocations, billableLocations } from './lib/stripe-billing.js'
 
 const headers = { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }
 
@@ -47,6 +47,7 @@ export default async (req) => {
       return new Response(JSON.stringify({ unchanged: true }), { status: 200, headers })
     }
     const items = [{ id: item.id, price: price.id }]
+    if (plan.perLocation) items[0].quantity = billableLocations(await countLocations(supabase, brand.id))
     // Brand plans: move (or add) the per-contact price to the new plan's rate
     if (usagePrice && !usageSame) items.push(metered ? { id: metered.id, price: usagePrice.id } : { price: usagePrice.id })
     const updated = await stripe.subscriptions.update(sub.id, {

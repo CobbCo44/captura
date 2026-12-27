@@ -7,6 +7,7 @@
 
 import Stripe from 'stripe'
 import { getSupabase } from './autopilot-email.js'
+import { STOREFRONT_PLAN } from '../../../src/lib/billingAccess.js'
 
 export { getSupabase }
 
@@ -20,9 +21,8 @@ export function getStripe() {
 // Stripe price, so the same code works in test mode and live mode.
 export const PLANS = {
   storefront: {
-    starter: { lookup_key: 'storefront_starter', name: 'MeetCaptura Storefront Starter', amount: 9900 },
-    growth: { lookup_key: 'storefront_growth', name: 'MeetCaptura Storefront Growth', amount: 19900 },
-    pro: { lookup_key: 'storefront_pro', name: 'MeetCaptura Storefront Pro', amount: 49900 },
+    // One plan, billed per location: the Stripe quantity is the location count
+    starter: { lookup_key: 'storefront_location', name: 'MeetCaptura Storefront (per location)', amount: STOREFRONT_PLAN.price * 100, perLocation: true },
   },
   // Brand plans: a platform fee that includes new contacts each month, then a
   // per-contact rate (a graduated, metered Stripe price on the same subscription).
@@ -37,6 +37,14 @@ export const PLANS = {
     },
   },
 }
+
+export async function countLocations(supabase, brandId) {
+  const { count, error } = await supabase.from('store_locations').select('id', { count: 'exact', head: true }).eq('brand_id', brandId)
+  if (error || count === null) throw error || new Error('could not count locations')
+  return count
+}
+// A shop with no locations listed yet still pays for one
+export const billableLocations = (count) => Math.max(1, count)
 
 // Stripe meter that counts new opted-in contacts; report-contact-usage sends to it
 export const CONTACT_METER_EVENT = 'captura_new_contact'

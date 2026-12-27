@@ -7,10 +7,11 @@ const TIER_NAMES = { starter: 'Starter', growth: 'Growth', pro: 'Pro' }
 
 // One-line plan summary for a brand card
 function planLabel(b) {
-  if (compTier(b)) return { text: `Free ${TIER_NAMES[b.comp_tier]}`, color: '#22C55E' }
+  const storefront = b.business_type === 'storefront'
+  if (compTier(b)) return { text: storefront ? 'Free' : `Free ${TIER_NAMES[b.comp_tier]}`, color: '#22C55E' }
   if (['trialing', 'active', 'past_due'].includes(b.subscription_status)) {
     const status = b.subscription_status === 'trialing' ? 'trial' : b.subscription_status === 'past_due' ? 'payment issue' : 'paid'
-    return { text: `${TIER_NAMES[b.tier] || b.tier} · ${status}`, color: b.subscription_status === 'past_due' ? '#EF4444' : '#FAFAFA' }
+    return { text: `${storefront ? 'Storefront' : TIER_NAMES[b.tier] || b.tier} · ${status}`, color: b.subscription_status === 'past_due' ? '#EF4444' : '#FAFAFA' }
   }
   if (isFoundingBrand(b)) return { text: 'Founding (free)', color: '#A1A1AA' }
   return { text: b.subscription_status === 'canceled' ? 'Canceled' : 'No plan', color: '#71717A' }
@@ -380,13 +381,15 @@ export default function Admin() {
                   <span style={{ fontSize: '0.8rem', fontWeight: 600, color: planLabel(b).color }}>{planLabel(b).text}</span>
                   <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.75rem', color: 'var(--text-muted)' }}>
                     Free plan
-                    <select value={b.comp_tier || ''} disabled={compSaving === b.id}
+                    <select value={b.business_type === 'storefront' && b.comp_tier ? 'starter' : b.comp_tier || ''} disabled={compSaving === b.id}
                       onChange={e => setFreePlan(b, e.target.value)}
                       style={{ background: 'var(--bg)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 6, padding: '4px 6px', fontSize: '0.78rem' }}>
                       <option value="">None</option>
-                      <option value="starter">Starter</option>
-                      <option value="growth">Growth</option>
-                      <option value="pro">Pro</option>
+                      {b.business_type === 'storefront' ? <option value="starter">Free, everything included</option> : <>
+                        <option value="starter">Starter</option>
+                        <option value="growth">Growth</option>
+                        <option value="pro">Pro</option>
+                      </>}
                     </select>
                   </label>
                 </div>

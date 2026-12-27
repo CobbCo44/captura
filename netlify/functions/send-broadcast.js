@@ -67,9 +67,9 @@ export default async (req) => {
     }
 
     // Tier enforcement: billed accounts need Growth+ to send blasts.
-    // Founding brands are not gated; everyone else needs a live Growth or Pro plan.
+    // Founding brands are not gated; storefronts need a live plan, product brands a live Growth plan.
     if (!hasGrowthFeatures(brand)) {
-      return new Response(JSON.stringify({ error: 'Announcements are a Growth feature. Upgrade on the Billing page to send blasts.' }), { status: 200, headers })
+      return new Response(JSON.stringify({ error: 'Sending email campaigns needs an active plan. Check the Billing page.' }), { status: 200, headers })
     }
 
     // --- RATE LIMIT CHECKS ---

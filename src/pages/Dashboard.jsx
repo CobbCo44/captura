@@ -270,12 +270,12 @@ export default function Dashboard() {
                 <h1 style={{ fontSize: 'clamp(2rem, 4vw, 2.8rem)', fontWeight: 800, lineHeight: 1.15, margin: '0 0 14px' }}>
                   {brand.subscription_status === 'canceled'
                     ? `Pick a plan to bring ${brand.name} back`
-                    : `Choose a plan for ${brand.name}`}
+                    : brand.business_type === 'storefront' ? `Start your free trial for ${brand.name}` : `Choose a plan for ${brand.name}`}
                 </h1>
                 <p style={{ color: 'var(--text-muted)', fontSize: '1.05rem', lineHeight: 1.6, margin: '0 auto 22px', maxWidth: 560 }}>
                   {brand.subscription_status === 'canceled'
                     ? 'Your plan was canceled. Choose one to turn loyalty, emails and your scan page back on.'
-                    : 'Try any plan free for 14 days. Your card is only charged on day 15, and you can cancel anytime before then.'}
+                    : (brand.business_type === 'storefront' ? 'Everything is free for 14 days. ' : 'Try any plan free for 14 days. ') + 'Your card is only charged on day 15, and you can cancel anytime before then.'}
                 </p>
                 <div style={{ display: 'flex', justifyContent: 'center', gap: 22, flexWrap: 'wrap', fontSize: '0.88rem', color: 'var(--text)' }}>
                   {['14 days free', 'Cancel anytime', 'No setup fee'].map(t => (

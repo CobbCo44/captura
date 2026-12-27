@@ -44,7 +44,7 @@ export default async () => {
 
   for (const brand of brands) {
     // Tier enforcement: billed accounts need Growth+ for Win-Back.
-    // Founding brands are not gated; everyone else needs a live Growth or Pro plan.
+    // Founding brands are not gated; storefronts need a live plan, product brands a live Growth plan.
     if (!hasGrowthFeatures(brand)) continue
     try {
       await processWinbackForBrand(supabase, brand)

@@ -42,7 +42,7 @@ export default async (req) => {
     // Plan check against the caller's own brand
     const { data: planBrand } = await userClient.from('brands').select('*').eq('id', body.brand_id || '').eq('user_id', user.id).maybeSingle()
     if (!planBrand || !canUseFeature(planBrand, 'insights')) {
-      return new Response(JSON.stringify({ error: 'Insights and reports are included in the Pro plan.' }), {
+      return new Response(JSON.stringify({ error: planBrand?.business_type === 'storefront' ? 'Insights and reports need an active plan.' : 'Insights and reports are included in the Growth plan.' }), {
         status: 403,
         headers: { 'Content-Type': 'application/json' },
       })

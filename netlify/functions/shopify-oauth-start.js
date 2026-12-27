@@ -37,7 +37,7 @@ export default async (req) => {
     const supabase = createClient(supabaseUrl, supabaseServiceKey)
     const { data: planBrand } = await supabase.from('brands').select('*').eq('id', brandId).maybeSingle()
     if (planBrand && !canUseFeature(planBrand, 'shopify')) {
-      return new Response(JSON.stringify({ error: 'Shopify is included in the Pro plan.' }), {
+      return new Response(JSON.stringify({ error: 'Connecting Shopify needs an active plan.' }), {
         status: 403,
         headers: { 'Content-Type': 'application/json' },
       })

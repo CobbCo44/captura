@@ -1,6 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { STOREFRONT_PLAN } from '../lib/billingAccess'
 
 const productTiers = [
   {
@@ -47,49 +48,7 @@ const productTiers = [
   },
 ]
 
-const storefrontTiers = [
-  {
-    name: 'Starter',
-    price: '99',
-    desc: 'Turn first-time customers into regulars.',
-    features: [
-      'Your own scan page with menu, hours and locations',
-      'Digital punch card: customers earn points and rewards',
-      'Live map of where your QR codes and labels get scanned',
-      'Automatic welcome and "your reward is ready" emails',
-      '1 location',
-      'Unlimited scans',
-    ],
-    highlight: false,
-  },
-  {
-    name: 'Growth',
-    price: '199',
-    desc: 'Bring customers back automatically.',
-    features: [
-      'Everything in Starter',
-      'Email marketing: 4 campaigns a month, with photos',
-      'Automatic "we miss you" emails when regulars stop coming',
-      'See how many customers came back',
-      'Giveaways and promos',
-      'Download your customer list',
-    ],
-    highlight: true,
-  },
-  {
-    name: 'Pro',
-    price: '499',
-    desc: 'For businesses with more than one location.',
-    features: [
-      'Everything in Growth',
-      'Up to 5 locations ($89/mo for each extra)',
-      'Detailed insights and reports',
-      'Connect your Shopify store',
-      'Priority setup and support',
-    ],
-    highlight: false,
-  },
-]
+const storefrontTiers = [{ ...STOREFRONT_PLAN, price: String(STOREFRONT_PLAN.price), perContact: 'per location', highlight: false }]
 
 export default function Pricing() {
   const navigate = useNavigate()
@@ -132,7 +91,7 @@ export default function Pricing() {
         </h1>
         <p style={{ color: '#52525B', fontSize: '1.1rem', maxWidth: 520, margin: '0 auto' }}>
           {isStorefront
-            ? 'Simple, flat monthly pricing. No per-contact fees, no surprises.'
+            ? 'One plan with everything in it. No per-contact fees, no surprises.'
             : 'A monthly fee that includes your first contacts, then about $1 for each new person who opts in. QR codes are free.'}
         </p>
       </div>
@@ -157,7 +116,7 @@ export default function Pricing() {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 2, marginBottom: 60 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: isStorefront ? '1fr' : 'repeat(3, 1fr)', gap: 2, marginBottom: 60, ...(isStorefront ? { maxWidth: 480, margin: '0 auto 60px' } : {}) }}>
         {tiers.map((tier) => (
           <div key={tier.name} style={{
             padding: '44px 36px', background: '#131316',
@@ -219,7 +178,7 @@ export default function Pricing() {
 
       <div style={{ textAlign: 'center', color: '#52525B', fontSize: '0.9rem', marginBottom: 40, maxWidth: 560, margin: '0 auto 40px', lineHeight: 1.6 }}>
         {isStorefront
-          ? 'Flat monthly pricing with no per-contact fees. Upgrade or cancel anytime.'
+          ? 'Billed per location, with no per-contact fees. Cancel anytime.'
           : 'A contact is one person who opts in through a warranty registration, promo or event, counted once. Repeat visits from the same person are free, and so is everything collected during your 14-day trial.'}
       </div>
 

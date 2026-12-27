@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../../lib/supabase'
-import { canUseFeature, locationLimit } from '../../lib/billingAccess'
-import PlanLock from '../../components/PlanLock'
+import { isBilledPerLocation } from '../../lib/billingAccess'
 
 function parseCSV(text) {
   const lines = text.split(/\r?\n/).filter(l => l.trim())
@@ -63,6 +62,8 @@ export default function Menu({ brand }) {
   const [editingLocation, setEditingLocation] = useState(null)
   const [locationForm, setLocationForm] = useState({ name: '', address: '', phone: '' })
   const [locationSaving, setLocationSaving] = useState(false)
+  const [locationQuote, setLocationQuote] = useState(null) // { action, loc?, quote } awaiting the owner's OK
+  const [locationError, setLocationError] = useState('')
 
   const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
@@ -258,7 +259,53 @@ export default function Menu({ brand }) {
     setImportingCSV(false)
   }
 
+  // Paying storefronts are billed per location, so adding or removing one goes
+  // through the server, and only at a total the owner has agreed to.
+  const callLocation = async (body) => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      const res = await fetch('/.netlify/functions/store-location', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token || ''}` },
+        body: JSON.stringify({ brand_id: brand.id, ...body }),
+      })
+      return await res.json()
+    } catch {
+      return { error: 'Could not reach billing. Check your connection and try again.' }
+    }
+  }
+
+  const changeBilledLocation = async (action, loc, confirmedQuote = null) => {
+    setLocationSaving(true)
+    setLocationError('')
+    let quote = confirmedQuote
+    if (!quote) {
+      quote = await callLocation({ action: `quote_${action}` })
+      // Ask first whenever the bill changes
+      if (!quote.error && quote.total !== quote.current_total) {
+        setLocationQuote({ action, loc, quote })
+        setLocationSaving(false)
+        return
+      }
+    }
+    const result = quote.error ? quote : await callLocation({
+      action, confirmed_total: quote.total,
+      ...(action === 'add' ? { location: locationForm } : { location_id: loc.id }),
+    })
+    setLocationSaving(false)
+    if (result.needs_confirm) { setLocationQuote({ action, loc, quote: result }); return }
+    setLocationQuote(null)
+    if (result.error) { setLocationError(result.error); return }
+    if (action === 'add') {
+      setLocations([...locations, result.location])
+      setShowLocationForm(false)
+    } else {
+      setLocations(locations.filter(l => l.id !== loc.id))
+    }
+  }
+
   const openLocationCreate = () => {
+    setLocationError('')
     setEditingLocation(null)
     setLocationForm({ name: '', address: '', phone: '' })
     setShowLocationForm(true)
@@ -273,6 +320,7 @@ export default function Menu({ brand }) {
   const handleLocationSubmit = async (e) => {
     e.preventDefault()
     if (!supabase || !brand?.id || !locationForm.name.trim()) return
+    if (!editingLocation && isBilledPerLocation(brand)) { changeBilledLocation('add'); return }
     setLocationSaving(true)
 
     const payload = {
@@ -299,6 +347,11 @@ export default function Menu({ brand }) {
   }
 
   const handleLocationDelete = async (loc) => {
+    // With only one location left the bill doesn't change, so the usual prompt applies
+    if (isBilledPerLocation(brand)) {
+      if (locations.length > 1 || confirm(`Delete "${loc.name}"?`)) changeBilledLocation('remove', loc)
+      return
+    }
     if (!confirm(`Delete "${loc.name}"?`)) return
     const { error } = await supabase.from('store_locations').delete().eq('id', loc.id)
     if (error) alert(`Error: ${error.message}`)
@@ -738,16 +791,12 @@ export default function Menu({ brand }) {
           <div className="card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
               <label style={{ fontSize: '0.9rem', fontWeight: 600 }}>Locations</label>
-              {locations.length < locationLimit(brand) && (
-                <button type="button" className="btn btn-primary" style={{ fontSize: '0.85rem', padding: '8px 16px' }}
-                  onClick={openLocationCreate}>
-                  + Add Location
-                </button>
-              )}
+              <button type="button" className="btn btn-primary" style={{ fontSize: '0.85rem', padding: '8px 16px' }}
+                onClick={openLocationCreate}>
+                + Add Location
+              </button>
             </div>
-            {locations.length >= locationLimit(brand) && !canUseFeature(brand, 'multiLocation') && (
-              <div style={{ marginBottom: 14 }}><PlanLock feature="multiLocation" compact /></div>
-            )}
+            {locationError && <p role="alert" style={{ color: 'var(--danger)', fontSize: '0.85rem', margin: '0 0 14px' }}>{locationError}</p>}
             <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginBottom: 16, marginTop: -8 }}>
               Add your store locations. Customers will see these when they tap Locations on the scan page.
             </p>
@@ -907,6 +956,40 @@ export default function Menu({ brand }) {
 
         </div>
       )}
+
+      {/* The bill changes with this location: show the new total and ask */}
+      {locationQuote && (() => {
+        const { action, loc, quote } = locationQuote
+        const adding = action === 'add'
+        const usd = (cents) => `$${(cents / 100).toLocaleString()}`
+        const diff = usd(Math.abs(quote.total - quote.current_total))
+        const close = () => { if (!locationSaving) setLocationQuote(null) }
+        return (
+          <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50 }} onClick={close}>
+            <div role="dialog" aria-modal="true" aria-labelledby="location-bill-title" className="card" style={{ width: 440, maxWidth: '92vw' }} onClick={e => e.stopPropagation()}>
+              <h2 id="location-bill-title" style={{ fontSize: '1.15rem', fontWeight: 700, margin: '0 0 14px' }}>
+                {adding ? `Add ${locationForm.name.trim()}?` : `Delete ${loc.name}?`}
+              </h2>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, padding: '14px 0', borderTop: '1px solid var(--border)', borderBottom: '1px solid var(--border)' }}>
+                <span style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>{quote.quantity} location{quote.quantity === 1 ? '' : 's'} at {usd(quote.unit_amount)} each</span>
+                <span style={{ fontWeight: 700, fontSize: '1.3rem' }}>{usd(quote.total)}<span style={{ color: 'var(--text-muted)', fontWeight: 400, fontSize: '0.85rem' }}>/mo</span></span>
+              </div>
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem', lineHeight: 1.55, margin: '14px 0 20px' }}>
+                Your plan is {usd(quote.current_total)}/mo now. {quote.trialing && quote.trial_ends_at
+                  ? `Nothing is charged until your free trial ends on ${new Date(quote.trial_ends_at).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}.`
+                  : adding ? 'Your next bill also includes the rest of this month for the new location.' : 'The unused part of this month comes off your next bill.'}
+                {!adding && ' Its hours are deleted too.'}
+              </p>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <button type="button" className="btn btn-primary" style={{ padding: '10px 20px' }} disabled={locationSaving} onClick={() => changeBilledLocation(action, loc, quote)}>
+                  {locationSaving ? 'Saving...' : adding ? `Add for ${diff}/mo more` : `Delete and save ${diff}/mo`}
+                </button>
+                <button type="button" className="btn btn-secondary" style={{ padding: '10px 20px' }} disabled={locationSaving} onClick={close}>Cancel</button>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
 
       {/* Create/Edit Modal */}
       {showModal && (

@@ -1,45 +1,10 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
-import { compTier, BRAND_PLAN_LIMITS } from '../../lib/billingAccess'
+import { compTier, BRAND_PLAN_LIMITS, STOREFRONT_PLAN } from '../../lib/billingAccess'
 
-// Plain-language plan copy: written for shop owners, not for us
-const STOREFRONT_PLANS = [
-  {
-    tier: 'starter', name: 'Starter', price: 99,
-    desc: 'Turn first-time customers into regulars.',
-    features: [
-      'Your own scan page with menu, hours and locations',
-      'Digital punch card: customers earn points and rewards',
-      'Live map of where your QR codes and labels get scanned',
-      'Automatic welcome and "your reward is ready" emails',
-      '1 location',
-    ],
-  },
-  {
-    tier: 'growth', name: 'Growth', price: 199, highlight: true,
-    desc: 'Bring customers back automatically.',
-    features: [
-      'Everything in Starter',
-      'Email marketing: 4 campaigns a month, with photos',
-      'Automatic "we miss you" emails when regulars stop coming',
-      'See how many customers came back',
-      'Giveaways and promos',
-      'Download your customer list',
-    ],
-  },
-  {
-    tier: 'pro', name: 'Pro', price: 499,
-    desc: 'For businesses with more than one location.',
-    features: [
-      'Everything in Growth',
-      'Up to 5 locations ($89/mo for each extra)',
-      'Detailed insights and reports',
-      'Connect your Shopify store',
-      'Priority setup and support',
-    ],
-  },
-]
+// Storefronts: one plan with everything, billed per location
+const STOREFRONT_PLANS = [{ ...STOREFRONT_PLAN, perLocation: true, highlight: true }]
 
 // Brand plans: platform fee with new contacts included, then a per-contact rate.
 // Numbers come from BRAND_PLAN_LIMITS so the page and the limits never disagree.
@@ -124,6 +89,18 @@ export default function Billing({ brand, onboarding = false }) {
     q.then(({ count }) => { if (!cancelled) setContactsThisPeriod(count ?? 0) })
     return () => { cancelled = true }
   }, [brand?.id, brand?.current_period_start, status])
+  // Storefronts pay per location. Before checkout we count them; once subscribed,
+  // Stripe says how many are being billed.
+  const [locationCount, setLocationCount] = useState(null)
+  useEffect(() => {
+    if (!isStorefront || !supabase || !brand?.id || brand.id === 'demo') return
+    let cancelled = false
+    supabase.from('store_locations').select('id', { count: 'exact', head: true }).eq('brand_id', brand.id)
+      .then(({ count }) => { if (!cancelled) setLocationCount(c => c ?? Math.max(1, count || 0)) })
+    return () => { cancelled = true }
+  }, [brand?.id, isStorefront])
+  const quantity = isStorefront ? locationCount || 1 : 1
+  const monthly = (plan) => `$${(plan.price * quantity).toLocaleString()}/mo`
   const cancelsAt = brand?.cancel_at && status !== 'canceled' ? brand.cancel_at : null
 
   // Plan details come from Stripe; refresh them when the page opens in case a webhook was missed
@@ -134,6 +111,7 @@ export default function Billing({ brand, onboarding = false }) {
       try {
         const data = await callBilling('sync-subscription', { brand_id: brand.id })
         if (cancelled || !data?.synced) return
+        if (isStorefront && data.quantity) setLocationCount(data.quantity)
         const changed = data.subscription_status !== brand.subscription_status
           || (data.tier && data.tier !== brand.tier)
           || (data.cancel_at || null) !== (brand.cancel_at ? new Date(brand.cancel_at).toISOString() : null)
@@ -304,7 +282,8 @@ export default function Billing({ brand, onboarding = false }) {
             <div style={{ fontSize: '1rem', fontWeight: 600 }}>
               {status === 'trialing' && brand?.trial_ends_at
                 ? <>{formatDate(brand.trial_ends_at)} <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>({trialDaysLeft} day{trialDaysLeft === 1 ? '' : 's'} left)</span></>
-                : currentPlan ? `$${currentPlan.price}/mo` : '—'}
+                : currentPlan ? monthly(currentPlan) : '—'}
+              {isStorefront && status !== 'trialing' && <div style={{ color: 'var(--text-muted)', fontSize: '0.82rem', fontWeight: 400, marginTop: 2 }}>{quantity} location{quantity === 1 ? '' : 's'} at ${STOREFRONT_PLAN.price} each</div>}
             </div>
           </div>
           <div>
@@ -312,7 +291,7 @@ export default function Billing({ brand, onboarding = false }) {
               {cancelsAt ? 'Then' : status === 'trialing' ? 'Then' : 'Billing'}
             </div>
             <div style={{ fontSize: '1rem', fontWeight: 600 }}>
-              {cancelsAt ? 'Plan ends, no charge' : status === 'trialing' && currentPlan ? `$${currentPlan.price}/mo` : status === 'past_due' ? 'Payment failed' : 'Monthly'}
+              {cancelsAt ? 'Plan ends, no charge' : status === 'trialing' && currentPlan ? monthly(currentPlan) : status === 'past_due' ? 'Payment failed' : 'Monthly'}
             </div>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
@@ -371,15 +350,15 @@ export default function Billing({ brand, onboarding = false }) {
 
       {!onboarding && (
         <div style={{ fontSize: '0.75rem', fontWeight: 600, letterSpacing: '1px', textTransform: 'uppercase', color: 'var(--text-muted)', marginBottom: 14 }}>
-          {hasSubscription ? 'Change plan' : 'Plans'}
+          {isStorefront ? (hasSubscription ? 'What\'s included' : 'Your plan') : hasSubscription ? 'Change plan' : 'Plans'}
         </div>
       )}
 
       {/* Plans */}
-      <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fit, minmax(260px, 1fr))`, gap: 16, alignItems: 'stretch' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fit, minmax(260px, 1fr))`, gap: 16, alignItems: 'stretch', ...(isStorefront ? { maxWidth: 480, margin: onboarding ? '0 auto' : 0 } : {}) }}>
         {plans.map(plan => {
           const isCurrent = hasSubscription && (brand?.tier || 'starter') === plan.tier
-          const badge = isCurrent ? 'Your plan' : (!hasSubscription && plan.highlight ? 'Most popular' : null)
+          const badge = isCurrent ? 'Your plan' : (!hasSubscription && plan.highlight && !plan.perLocation ? 'Most popular' : null)
           const emphasized = isCurrent || (!hasSubscription && plan.highlight)
           return (
             <div key={plan.tier} className="card" style={{
@@ -398,9 +377,12 @@ export default function Billing({ brand, onboarding = false }) {
                 <span style={{ fontSize: '1.15rem', fontWeight: 700 }}>{plan.name}</span>
                 <span>
                   <span style={{ fontSize: '1.6rem', fontWeight: 800 }}>${plan.price}</span>
-                  <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>/mo</span>
+                  <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>/mo{plan.perLocation ? ' per location' : ''}</span>
                 </span>
               </div>
+              {plan.perLocation && quantity > 1 && (
+                <div style={{ fontSize: '0.85rem', fontWeight: 600, color: '#22C55E', marginBottom: 8 }}>You have {quantity} locations: {monthly(plan)}</div>
+              )}
               {plan.usageNote && (
                 <div style={{ fontSize: '0.85rem', fontWeight: 600, color: '#22C55E', marginBottom: 8 }}>{plan.usageNote}</div>
               )}

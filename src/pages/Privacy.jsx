@@ -8,7 +8,7 @@ export default function Privacy() {
       </Link>
       <h1 style={{ fontSize: '2rem', fontWeight: 700, marginBottom: 24 }}>Privacy Policy</h1>
       <div style={{ color: 'var(--text-muted)', lineHeight: 1.8, fontSize: '0.95rem' }}>
-        <p style={{ marginBottom: 16 }}>Last updated: July 7, 2026</p>
+        <p style={{ marginBottom: 16 }}>Last updated: December 26, 2026</p>
         <p style={{ marginBottom: 16 }}>MeetCaptura ("we," "us," "our") operates the meetcaptura.com platform. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you use our platform, either as a brand customer or as a consumer interacting with QR codes.</p>
 
         <h2 style={{ color: '#FAFAFA', fontSize: '1.2rem', fontWeight: 600, marginTop: 32, marginBottom: 12 }}>Information We Collect Automatically</h2>
@@ -29,6 +29,11 @@ export default function Privacy() {
           <li style={{ marginBottom: 8 }}>Email address (optional)</li>
         </ul>
         <p style={{ marginBottom: 16 }}>By submitting this information, you consent to receiving communications from the brand whose product you scanned, including promotional messages, product updates, and marketing materials via text message, email, or phone call. You must be 18 years or older to submit your information.</p>
+
+        <h2 style={{ color: '#FAFAFA', fontSize: '1.2rem', fontWeight: 600, marginTop: 32, marginBottom: 12 }}>Consent Forms and ID Photos</h2>
+        <p style={{ marginBottom: 16 }}>Some businesses, such as tattoo shops, use our platform to collect signed consent forms. If you fill one out, we store your name, date of birth, contact details, your answers (which may include health information), your signature, the time you signed, your IP address and browser details, and, when the business requires it, a photo of your ID.</p>
+        <p style={{ marginBottom: 16 }}>We store this on behalf of that business so it can confirm your identity and age and keep a record of your consent. Signatures and ID photos are kept in private storage, and the business must use two-step login to open them. We do not use this information for marketing, add it to marketing lists, or sell it. Signing a consent form does not sign you up for marketing messages.</p>
+        <p style={{ marginBottom: 16 }}>The business chooses how long to keep these records, and they are deleted automatically after that. To request a copy or deletion sooner, contact the business or privacy@meetcaptura.com. A business may be legally required to keep a record for a set time.</p>
 
         <h2 style={{ color: '#FAFAFA', fontSize: '1.2rem', fontWeight: 600, marginTop: 32, marginBottom: 12 }}>How We Use Your Information</h2>
         <ul style={{ marginBottom: 16, paddingLeft: 20 }}>
@@ -63,7 +68,7 @@ export default function Privacy() {
         <p style={{ marginBottom: 16 }}>To exercise any of these rights, contact us at privacy@meetcaptura.com. We will respond within 45 days.</p>
 
         <h2 style={{ color: '#FAFAFA', fontSize: '1.2rem', fontWeight: 600, marginTop: 32, marginBottom: 12 }}>Data Retention</h2>
-        <p style={{ marginBottom: 16 }}>We retain consumer data for as long as the brand account that collected it remains active on our platform, or until the consumer requests deletion.</p>
+        <p style={{ marginBottom: 16 }}>We retain consumer data for as long as the brand account that collected it remains active on our platform, or until the consumer requests deletion. Consent forms and ID photos follow the retention period described above.</p>
 
         <h2 style={{ color: '#FAFAFA', fontSize: '1.2rem', fontWeight: 600, marginTop: 32, marginBottom: 12 }}>Children's Privacy</h2>
         <p style={{ marginBottom: 16 }}>Our platform is not intended for use by individuals under 18 years of age. We do not knowingly collect personal information from minors. If you believe we have collected data from a minor, contact us at privacy@meetcaptura.com and we will delete it promptly.</p>

@@ -17,6 +17,7 @@ export const INDUSTRIES = [
   'Sneakers & Footwear',
   'Sporting Goods',
   'Supplements & Nutrition',
+  'Tattoo & Piercing',
   'Toys & Games',
   'Wine & Spirits',
   'Other',

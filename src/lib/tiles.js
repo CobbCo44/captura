@@ -4,6 +4,7 @@ import { supabase } from './supabase'
 // it must match what the pages rendered before the tile system existed,
 // so a brand that never touches Scan Page settings sees zero change.
 export const STOREFRONT_TILES = [
+  { key: 'consent', name: 'Consent Form' }, // only shows once the shop turns its form on
   { key: 'promo', name: 'Giveaway / Promo', big: true },
   { key: 'video', name: 'Video', big: true },
   { key: 'winner', name: 'Last Winner' },
@@ -28,7 +29,7 @@ export function nativeTilesFor(context) {
 
 // Pre-tile-system behavior: label QRs hid the loyalty tile.
 function defaultEnabled(key, context) {
-  if (context === 'label' && key === 'loyalty') return false
+  if (context === 'label' && (key === 'loyalty' || key === 'consent')) return false
   return true
 }
 
@@ -65,7 +66,10 @@ export function resolveTileOrder(rows, context, customTiles) {
   }
   // Native tiles added after the brand last saved: append, default state
   for (const t of native) {
-    if (!seen.has(t.key)) ordered.push({ key: t.key, enabled: defaultEnabled(t.key, context) })
+    if (seen.has(t.key)) continue
+    // Consent goes first: it's what the customer was handed the QR code for
+    if (t.key === 'consent') ordered.unshift({ key: t.key, enabled: defaultEnabled(t.key, context) })
+    else ordered.push({ key: t.key, enabled: defaultEnabled(t.key, context) })
   }
   // Custom tiles created after the last save: append enabled
   for (const t of activeCustom) {

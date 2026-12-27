@@ -3,6 +3,7 @@ import { useParams, useSearchParams } from 'react-router-dom'
 import DOMPurify from 'dompurify'
 import { supabase } from '../lib/supabase'
 import PromoImage from '../components/PromoImage'
+import ConsentForm from '../components/ConsentForm'
 import { getKit, KIT_FONTS_URL, logoHeight, headerBarHeight } from '../lib/kits'
 import { loadTileConfig, resolveTileOrder } from '../lib/tiles'
 
@@ -42,6 +43,8 @@ export default function StorefrontScanPage({ preview } = {}) {
   const [showLocations, setShowLocations] = useState(false)
   const [showFollow, setShowFollow] = useState(false)
   const [locations, setLocations] = useState([])
+  const [consentForm, setConsentForm] = useState(null)
+  const [showConsent, setShowConsent] = useState(false)
 
   // Promo form
   const [showPromo, setShowPromo] = useState(false)
@@ -131,13 +134,14 @@ export default function StorefrontScanPage({ preview } = {}) {
     setBrand(brandData)
 
     // Load menu, hours, promos, loyalty rewards in parallel
-    const [menuRes, hoursRes, promosRes, rewardsRes, locationsRes, menuImagesRes] = await Promise.all([
+    const [menuRes, hoursRes, promosRes, rewardsRes, locationsRes, menuImagesRes, consentRes] = await Promise.all([
       supabase.from('menu_items').select('*').eq('brand_id', brandId).eq('active', true).order('category').order('sort_order').order('name'),
       supabase.from('store_hours').select('*').eq('brand_id', brandId).order('day_of_week'),
       supabase.from('promos').select('*').eq('brand_id', brandId).or('active.eq.true,winner_announced_at.not.is.null').order('active', { ascending: false }).order('winner_announced_at', { ascending: false, nullsFirst: false }),
       supabase.from('loyalty_rewards').select('*').eq('brand_id', brandId).eq('active', true).order('points_required'),
       supabase.from('store_locations').select('*').eq('brand_id', brandId).order('sort_order').order('name'),
       supabase.from('menu_images').select('*').eq('brand_id', brandId).order('sort_order').order('created_at'),
+      supabase.from('consent_forms').select('*').eq('brand_id', brandId).eq('enabled', true).maybeSingle(),
     ])
 
     setMenuItems(menuRes.data || [])
@@ -146,6 +150,7 @@ export default function StorefrontScanPage({ preview } = {}) {
     setLoyaltyRewards(rewardsRes.data || [])
     setLocations(locationsRes.data || [])
     setMenuImages(menuImagesRes.data || [])
+    setConsentForm(consentRes.data || null)
 
     // Check for returning loyalty member (skip for label QR codes)
     const savedEmail = localStorage.getItem(`loyalty_email_${brandId}`)
@@ -603,6 +608,21 @@ export default function StorefrontScanPage({ preview } = {}) {
         // Utility tile definitions, gated by content exactly as before
         const utilDefs = {}
 
+        if (consentForm) {
+          utilDefs.consent = {
+            key: 'consent',
+            label: consentForm.content.title,
+            sub: consentForm.require_id_photo ? 'Have your ID ready' : 'Fill out and sign',
+            cta: 'Start',
+            icon: (
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/>
+              </svg>
+            ),
+            action: () => setShowConsent(true),
+          }
+        }
+
         if (winnerPromo?.winner_name) {
           utilDefs.winner = {
             key: 'winner',
@@ -722,8 +742,10 @@ export default function StorefrontScanPage({ preview } = {}) {
         const tileCount = displayTiles.length
         const sizeOf = {}
         let utilRows = 0
-        if (displayTiles.some(t => t.key === 'loyalty')) { sizeOf.loyalty = { hero: true }; utilRows += 1 }
-        const rest = displayTiles.filter(t => t.key !== 'loyalty')
+        // One brand-color tile per page: the consent form when there is one, else loyalty
+        const heroKey = ['consent', 'loyalty'].find(k => displayTiles.some(t => t.key === k))
+        if (heroKey) { sizeOf[heroKey] = { hero: true }; utilRows += 1 }
+        const rest = displayTiles.filter(t => t.key !== heroKey)
         for (let i = 0, group = 0; i < rest.length;) {
           const left = rest.length - i
           if (left >= 3) {
@@ -816,7 +838,7 @@ export default function StorefrontScanPage({ preview } = {}) {
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg>
           )
 
-          // Loyalty: solid brand color, full width
+          // Consent or loyalty: solid brand color, full width
           if (size.hero) {
             return (
               <div key={tile.key} className="cap-tile" onClick={tile.action} style={{
@@ -850,7 +872,7 @@ export default function StorefrontScanPage({ preview } = {}) {
                 <div style={{
                   position: 'relative', flexShrink: 0, padding: '8px 14px', borderRadius: 999, fontSize: '0.78rem', fontWeight: 700,
                   background: accentInk, color: accentBg,
-                }}>{loyaltyState?.returning ? 'View' : 'Join'}</div>
+                }}>{tile.cta || (loyaltyState?.returning ? 'View' : 'Join')}</div>
               </div>
             )
           }
@@ -967,6 +989,14 @@ export default function StorefrontScanPage({ preview } = {}) {
       </div>
 
       {/* ===== MODALS ===== */}
+
+      {/* CONSENT FORM */}
+      {showConsent && consentForm && (
+        <ConsentForm brand={brand} form={consentForm} preview={!!preview} onClose={() => setShowConsent(false)} theme={{
+          bg: kit.bg, ink: kit.text, muted: kit.muted, line: kit.border, field: kit.card,
+          accent: accentBg, accentInk, light: isLightBg, headingStyle,
+        }} />
+      )}
 
       {/* HOURS MODAL */}
       {showHours && (

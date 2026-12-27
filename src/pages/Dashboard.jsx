@@ -22,6 +22,8 @@ import Loyalty from './dashboard/Loyalty'
 import Menu from './dashboard/Menu'
 import Passport from './dashboard/Passport'
 import Email from './dashboard/Email'
+import Consent from './dashboard/Consent'
+import { TATTOO_INDUSTRY } from '../lib/consentForm'
 
 const productNavItems = [
   { path: '', label: 'Overview', icon: '◎' },
@@ -47,6 +49,7 @@ const storefrontNavItems = [
   { path: '', label: 'Overview', icon: '◎' },
   { path: 'brand', label: 'Brand', icon: '◆' },
   { path: 'scan-page', label: 'Scan Page', icon: '▧' },
+  { path: 'consent', label: 'Consent Forms', icon: '✍', industry: TATTOO_INDUSTRY },
   { path: 'menu', label: 'Menu / Services', icon: '▤' },
   { path: 'qr-codes', label: 'QR Codes', icon: '⊞' },
   { path: 'promos', label: 'Promos', icon: '🎁' },
@@ -128,7 +131,9 @@ export default function Dashboard() {
     if (!window.confirm(`Delete "${brandToDelete.name}" and ALL its products, QR codes, promos, consumers, and scans? This cannot be undone.`)) return
     const { error } = await supabase.from('brands').delete().eq('id', brandToDelete.id)
     if (error) {
-      alert('Failed to delete brand: ' + error.message)
+      alert(error.message.includes('consent_records')
+        ? 'This shop has signed consent forms on file. Delete those records before deleting the shop.'
+        : 'Failed to delete brand: ' + error.message)
       return
     }
     const remaining = brands.filter(b => b.id !== brandToDelete.id)
@@ -469,7 +474,7 @@ export default function Dashboard() {
         </div>
 
         <nav style={{ flex: 1, overflow: 'auto' }}>
-          {(brand?.business_type === 'storefront' ? storefrontNavItems : productNavItems).map(item => (
+          {(brand?.business_type === 'storefront' ? storefrontNavItems : productNavItems).filter(item => !item.industry || item.industry === brand?.industry).map(item => (
             <NavLink
               key={item.path}
               to={`/dashboard/${item.path}`}
@@ -513,6 +518,7 @@ export default function Dashboard() {
         <Routes>
           <Route index element={<Overview brand={brand} />} />
           <Route path="products" element={<Products brand={brand} />} />
+          <Route path="consent" element={<Consent key={brand?.id} brand={brand} />} />
           <Route path="menu" element={<Menu brand={brand} />} />
           <Route path="qr-codes" element={<QRCodes brand={brand} />} />
           <Route path="brand" element={<Brand brand={brand} onBrandUpdate={setBrand} />} />
